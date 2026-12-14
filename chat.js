@@ -1,6 +1,6 @@
 /**
- * Chat-Frontend
- * Enter sendet, Strg+Enter fügt einen Zeilenumbruch ein.
+ * chat-frontend
+ * enter sendet, strg+enter fügt zeilenumbruch ein.
  */
 
 const chatMessages = document.getElementById("chat-messages");
