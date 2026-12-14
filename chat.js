@@ -1,12 +1,11 @@
-/**
- * Chat-Frontend
- * Enter sendet, Strg+Enter fügt einen Zeilenumbruch ein.
- */
-
 const chatMessages = document.getElementById("chat-messages");
 const userInput = document.getElementById("user-input");
 const sendButton = document.getElementById("send-button");
 const typingIndicator = document.getElementById("typing-indicator");
+
+const DAILY_MESSAGE_LIMIT = 20;
+const MESSAGE_COUNT_COOKIE = "kroxai_message_count";
+const LIMIT_COOKIE = "kroxai_daily_limit";
 
 let chatHistory = [];
 let isProcessing = false;
@@ -39,10 +38,87 @@ if (!chatMessages || !userInput || !sendButton || !typingIndicator) {
   sendButton.addEventListener("click", sendMessage);
 }
 
+function getCookie(name) {
+  const prefix = `${name}=`;
+  const entry = document.cookie
+    .split("; ")
+    .find((cookie) => cookie.startsWith(prefix));
+
+  return entry ? decodeURIComponent(entry.slice(prefix.length)) : null;
+}
+
+function setCookieUntilMidnight(name, value) {
+  const now = new Date();
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
+
+  const maxAge = Math.max(1, Math.floor((midnight - now) / 1000));
+
+  document.cookie =
+    `${encodeURIComponent(name)}=${encodeURIComponent(value)}; ` +
+    `Max-Age=${maxAge}; Path=/; SameSite=Lax; Secure`;
+}
+
+function getDailyMessageCount() {
+  const count = Number.parseInt(getCookie(MESSAGE_COUNT_COOKIE) || "0", 10);
+  return Number.isFinite(count) && count >= 0 ? count : 0;
+}
+
+function recordDailyMessage() {
+  const newCount = getDailyMessageCount() + 1;
+  setCookieUntilMidnight(MESSAGE_COUNT_COOKIE, String(newCount));
+
+  if (newCount > DAILY_MESSAGE_LIMIT) {
+    setCookieUntilMidnight(LIMIT_COOKIE, "1");
+    return false;
+  }
+
+  return true;
+}
+
+async function fetchSite(site, path = "") {
+  const safeSite = encodeURIComponent(site);
+  const safePath = path
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/");
+
+  const response = await fetch(`/api/sites/${safeSite}/${safePath}`, {
+    method: "GET",
+  });
+
+  if (!response.ok) {
+    throw new Error(`Website-API-Fehler: ${response.status}`);
+  }
+
+  return response;
+}
+
 async function sendMessage() {
   const message = userInput.value.trim();
 
   if (message === "" || isProcessing) return;
+
+  if (
+    getCookie(LIMIT_COOKIE) === "1" ||
+    getDailyMessageCount() >= DAILY_MESSAGE_LIMIT
+  ) {
+    setCookieUntilMidnight(LIMIT_COOKIE, "1");
+    addMessageToChat(
+      "assistant",
+      "Das Tageslimit von 20 Nachrichten ist erreicht."
+    );
+    return;
+  }
+
+  // Zählt die Nachricht vor dem Absenden. Nachrichtenversuche zählen ebenfalls.
+  if (!recordDailyMessage()) {
+    addMessageToChat(
+      "assistant",
+      "Das Tageslimit von 20 Nachrichten ist erreicht. Versuch es morgen wieder."
+    );
+    return;
+  }
 
   isProcessing = true;
   userInput.disabled = true;
@@ -153,7 +229,7 @@ async function sendMessage() {
     console.error("Fehler beim Senden der Nachricht:", error);
     addMessageToChat(
       "assistant",
-      "Die Nachricht konnte nicht gesendet werden. Prüfe die Browser-Konsole und den Server."
+      "Die Nachricht konnte nicht gesendet werden."
     );
   } finally {
     if (typeof stopRequestTimer === "function") {
