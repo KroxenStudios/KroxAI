@@ -316,8 +316,25 @@
         cursor: pointer;
       }
 
-      footer {
-        display: none;
+      .site-footer {
+        display: flex;
+        flex: 0 0 auto;
+        justify-content: center;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 10px 16px;
+        border-top: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--muted);
+        font-size: 0.78rem;
+        text-align: center;
+      }
+
+      .site-footer a {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 3px;
       }
 
       @media (max-width: 560px) {
@@ -357,6 +374,12 @@
         #send-button {
           padding: 0 14px;
         }
+
+        .site-footer {
+          gap: 6px 12px;
+          padding: 8px 10px;
+          font-size: 0.72rem;
+        }
       }
 
       @media (prefers-reduced-motion: reduce) {
@@ -382,10 +405,13 @@
   <body>
     <div class="startup-screen" id="startup-screen" aria-hidden="true"></div>
 
-  <main class="app">
-    <header>
-      <a class="brand-mark" href="https://kroxenstudios.github.io" aria-label="Zur Startseite"> </a>
-  
+    <main class="app">
+      <header>
+        <a
+          class="brand-mark"
+          href="https://kroxenstudios.github.io"
+          aria-label="Zur Startseite"
+        ></a>
 
         <div class="brand-copy">
           <h1>KroxAI</h1>
@@ -441,11 +467,12 @@
             </select>
           </div>
         </div>
-      </section>
 
-      <footer>
-        <p>KroxAI</p>
-      </footer>
+        <footer class="site-footer">
+          <span>KroxAI ist eine KI und kann Fehler machen.</span>
+          <a href="hinweise.html">Hinweise zur Nutzung</a>
+        </footer>
+      </section>
     </main>
 
     <script>
@@ -541,7 +568,7 @@
 
     <script>
       const micButton = document.getElementById("mic-button");
-      const speechInput = document.getElementById("user-input");
+      const userInput = document.getElementById("user-input");
 
       const SpeechRecognition =
         window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -580,7 +607,10 @@
             micButton.classList.remove("listening");
             micButton.setAttribute("aria-label", "Spracheingabe starten");
             micButton.title = "Spracheingabe starten";
-            console.error("Spracherkennung konnte nicht gestartet werden:", error);
+            console.error(
+              "Spracherkennung konnte nicht gestartet werden:",
+              error
+            );
           }
         });
 
