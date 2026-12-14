@@ -3,6 +3,8 @@
  * enter sendet, strg+enter fügt zeilenumbruch ein.
  */
 
+const WORKER_URL = "https://kroxai-intern.kroxai.workers.dev";
+
 const chatMessages = document.getElementById("chat-messages");
 const userInput = document.getElementById("user-input");
 const sendButton = document.getElementById("send-button");
@@ -92,7 +94,9 @@ async function fetchKroxAiWebsite(path = "") {
     ? `/api/sites/KroxAI/${safePath}`
     : "/api/sites/KroxAI/";
 
-  const response = await fetch(apiPath, { method: "GET" });
+  const response = await fetch(new URL(apiPath, WORKER_URL), {
+    method: "GET",
+  });
 
   if (!response.ok) {
     throw new Error(`website-API-fehler: ${response.status}`);
@@ -153,7 +157,7 @@ async function sendMessage() {
 
     chatMessages.scrollTop = chatMessages.scrollHeight;
 
-    const response = await fetch("/api/chat", {
+    const response = await fetch(new URL("/api/chat", WORKER_URL), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -168,7 +172,7 @@ async function sendMessage() {
     }
 
     if (!response.body) {
-      throw new Error("die serverantwort enthält keinen datenstrom.");
+      throw new Error("Die Serverantwort enthält keinen Datenstrom.");
     }
 
     const reader = response.body.getReader();
@@ -207,7 +211,7 @@ async function sendMessage() {
             showAssistantText();
           }
         } catch (error) {
-          console.error("die serverantwort konnte nicht gelesen werden:", error);
+          console.error("Die Serverantwort konnte nicht gelesen werden:", error);
         }
       }
     }
@@ -232,10 +236,10 @@ async function sendMessage() {
       chatHistory.push({ role: "assistant", content: responseText });
     }
   } catch (error) {
-    console.error("fehler beim senden der Nachricht:", error);
+    console.error("Fehler beim Senden der Nachricht:", error);
     addMessageToChat(
       "assistant",
-      "die nachricht konnte nicht gesendet werden."
+      "Die Nachricht konnte nicht gesendet werden."
     );
   } finally {
     if (typeof stopRequestTimer === "function") {
