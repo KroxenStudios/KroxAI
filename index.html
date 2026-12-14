@@ -1,621 +1,310 @@
-<!doctype html>
-<html lang="de">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#000000" />
-    <link rel="icon" type="image/png" href="/images/kroxai.png" />
-    <link rel="apple-touch-icon" href="/images/kroxai.png" />
-    <title>KroxAI | Chat</title>
+/**
+ * Chat-Frontend
+ * Enter sendet, Strg+Enter fügt einen Zeilenumbruch ein.
+ */
 
-    <style>
-      :root {
-        color-scheme: dark;
-        --page: #000;
-        --panel: #090909;
-        --line: #292929;
-        --text: #f5f5f7;
-        --muted: #999;
-        --user-bubble: #242424;
-        --assistant-bubble: #111;
-      }
+const WORKER_URL = "https://kroxai-intern.kroxai.workers.dev/";
 
-      * {
-        box-sizing: border-box;
-      }
+const DAILY_MESSAGE_LIMIT = 20;
+const MESSAGE_COUNT_COOKIE = "kroxai_message_count";
+const LIMIT_COOKIE = "kroxai_daily_limit";
 
-      html,
-      body {
-        width: 100%;
-        min-height: 100%;
-        margin: 0;
-      }
+const chatMessages = document.getElementById("chat-messages");
+const userInput = document.getElementById("user-input");
+const sendButton = document.getElementById("send-button");
+const typingIndicator = document.getElementById("typing-indicator");
 
-      body {
-        height: 100vh;
-        height: 100dvh;
-        overflow: hidden;
-        background: var(--page);
-        color: var(--text);
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        font-size: 16px;
-      }
+let chatHistory = [];
+let isProcessing = false;
 
-      .startup-screen {
-        position: fixed;
-        z-index: 10;
-        inset: 0;
-        background: #000;
-        opacity: 1;
-        pointer-events: auto;
-      }
+if (!chatMessages || !userInput || !sendButton || !typingIndicator) {
+  console.error(
+    "Chat konnte nicht gestartet werden: Ein UI-Element fehlt.",
+    { chatMessages, userInput, sendButton, typingIndicator }
+  );
+} else {
+  userInput.addEventListener("input", function () {
+    this.style.height = "auto";
+    this.style.height = `${this.scrollHeight}px`;
+  });
 
-      .startup-screen.fade-out {
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 1s ease;
-      }
+  userInput.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
 
-      .app {
-        display: flex;
-        flex-direction: column;
-        width: 100%;
-        height: 100vh;
-        height: 100dvh;
-        background: var(--page);
-      }
+    event.preventDefault();
 
-      header {
-        display: flex;
-        flex: 0 0 auto;
-        align-items: center;
-        gap: 12px;
-        min-height: 72px;
-        padding: 12px 24px;
-        border-bottom: 1px solid var(--line);
-        background: var(--panel);
-      }
+    if (event.ctrlKey) {
+      const start = userInput.selectionStart;
+      const end = userInput.selectionEnd;
 
-      .brand-mark {
-        display: grid;
-        flex: 0 0 40px;
-        width: 40px;
-        height: 40px;
-        place-items: center;
-        border: 1px solid #383838;
-        border-radius: 13px;
-        background: #171717;
-        color: #fff;
-        font-size: 20px;
-      }
+      userInput.setRangeText("\n", start, end, "end");
+      userInput.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
 
-      .brand-copy h1 {
-        margin: 0;
-        font-size: 1.05rem;
-        font-weight: 650;
-        letter-spacing: -0.02em;
-      }
+    sendMessage();
+  });
 
-      .brand-copy p {
-        margin: 3px 0 0;
-        color: var(--muted);
-        font-size: 0.8rem;
-      }
+  sendButton.addEventListener("click", sendMessage);
+}
 
-      .status {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-left: auto;
-        color: var(--muted);
-        font-size: 0.85rem;
-      }
+function getCookie(name) {
+  const prefix = `${name}=`;
+  const entry = document.cookie
+    .split("; ")
+    .find((cookie) => cookie.startsWith(prefix));
 
-      .status-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: #aaa;
-      }
+  return entry ? decodeURIComponent(entry.slice(prefix.length)) : null;
+}
 
-      .chat-container {
-        display: flex;
-        flex: 1 1 auto;
-        flex-direction: column;
-        width: 100%;
-        min-height: 0;
-        overflow: hidden;
-        background: var(--page);
-      }
+function setCookieUntilMidnight(name, value) {
+  const now = new Date();
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
 
-      .chat-messages {
-        flex: 1 1 auto;
-        min-height: 0;
-        overflow-y: auto;
-        padding: 28px clamp(16px, 6vw, 48px);
-        scroll-behavior: smooth;
-      }
+  const maxAge = Math.max(1, Math.floor((midnight - now) / 1000));
+  const secure = location.protocol === "https:" ? "; Secure" : "";
 
-      .message {
-        width: fit-content;
-        max-width: min(82%, 660px);
-        margin-bottom: 16px;
-        padding: 13px 17px;
-        border: 1px solid #292929;
-        border-radius: 20px;
-        font-size: 1rem;
-        line-height: 1.55;
-      }
+  document.cookie =
+    `${encodeURIComponent(name)}=${encodeURIComponent(value)}; ` +
+    `Max-Age=${maxAge}; Path=/; SameSite=Lax${secure}`;
+}
 
-      .message p {
-        margin: 0;
-        white-space: pre-line;
-        overflow-wrap: anywhere;
-      }
+function getDailyMessageCount() {
+  const count = Number.parseInt(getCookie(MESSAGE_COUNT_COOKIE) || "0", 10);
+  return Number.isFinite(count) && count >= 0 ? count : 0;
+}
 
-      .assistant-message {
-        border-top-left-radius: 7px;
-        background: var(--assistant-bubble);
-        color: var(--text);
-      }
+function isDailyLimitReached() {
+  return (
+    getCookie(LIMIT_COOKIE) === "1" ||
+    getDailyMessageCount() >= DAILY_MESSAGE_LIMIT
+  );
+}
 
-      .user-message {
-        margin-left: auto;
-        border-color: #3b3b3b;
-        border-top-right-radius: 7px;
-        background: var(--user-bubble);
-        color: #fff;
-      }
+function recordDailyMessage() {
+  const newCount = getDailyMessageCount() + 1;
 
-      .typing-indicator {
-        display: none;
-        flex: 0 0 auto;
-        align-items: center;
-        gap: 10px;
-        padding: 0 24px 14px;
-        color: var(--muted);
-        font-size: 0.85rem;
-      }
+  setCookieUntilMidnight(MESSAGE_COUNT_COOKIE, String(newCount));
 
-      .typing-indicator.visible {
-        display: flex;
-      }
+  if (newCount >= DAILY_MESSAGE_LIMIT) {
+    setCookieUntilMidnight(LIMIT_COOKIE, "1");
+  }
 
-      .loading-spinner {
-        width: 17px;
-        height: 17px;
-        flex: 0 0 17px;
-        border: 2px solid #333;
-        border-top-color: #eee;
-        border-radius: 50%;
-        animation: spinner-rotate 0.8s linear infinite;
-      }
+  // Die 20. Nachricht ist noch erlaubt.
+  return newCount <= DAILY_MESSAGE_LIMIT;
+}
 
-      .request-timer {
-        min-width: 42px;
-        color: var(--text);
-        font-variant-numeric: tabular-nums;
-      }
+/**
+ * Ruft die GitHub-Pages-Website über die /api/sites/-Route des Workers ab.
+ * Beispiel: fetchKroxAiWebsite("assets/style.css")
+ */
+async function fetchKroxAiWebsite(path = "") {
+  const safePath = path
+    .split("/")
+    .filter(Boolean)
+    .map((part) => encodeURIComponent(part))
+    .join("/");
 
-      @keyframes spinner-rotate {
-        to {
-          transform: rotate(360deg);
-        }
-      }
+  const apiPath = safePath
+    ? `/api/sites/KroxAI/${safePath}`
+    : "/api/sites/KroxAI/";
 
-      .message-input {
-        display: flex;
-        flex: 0 0 auto;
-        flex-direction: column;
-        gap: 10px;
-        padding: 12px 18px;
-        border-top: 1px solid var(--line);
-        background: var(--panel);
-      }
+  const response = await fetch(`${WORKER_URL}${apiPath}`, {
+    method: "GET",
+  });
 
-      .input-row {
-        display: flex;
-        align-items: flex-end;
-        gap: 10px;
-        width: 100%;
-      }
+  if (!response.ok) {
+    throw new Error(`Website-API-Fehler: ${response.status}`);
+  }
 
-      #user-input {
-        flex: 1 1 auto;
-        min-width: 0;
-        min-height: 48px;
-        max-height: 160px;
-        padding: 12px 15px;
-        border: 1px solid #383838;
-        border-radius: 15px;
-        outline: none;
-        background: #050505;
-        color: var(--text);
-        font: inherit;
-        resize: vertical;
-      }
+  return response;
+}
 
-      #user-input::placeholder {
-        color: #858585;
-      }
+async function sendMessage() {
+  const message = userInput.value.trim();
 
-      #user-input:focus,
-      #model-select:focus-visible {
-        border-color: #aaa;
-        box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
-      }
+  if (!message || isProcessing) return;
 
-      #send-button {
-        flex: 0 0 auto;
-        min-height: 48px;
-        padding: 0 19px;
-        border: 1px solid #eee;
-        border-radius: 13px;
-        background: #eee;
-        color: #080808;
-        font: inherit;
-        font-weight: 600;
-        cursor: pointer;
-      }
+  if (isDailyLimitReached()) {
+    setCookieUntilMidnight(LIMIT_COOKIE, "1");
+    addMessageToChat(
+      "assistant",
+      "Das Tageslimit von 20 Nachrichten ist erreicht. Versuch es morgen wieder."
+    );
+    return;
+  }
 
-      #send-button:hover:not(:disabled) {
-        background: #d5d5d5;
-      }
+  if (!recordDailyMessage()) {
+    addMessageToChat(
+      "assistant",
+      "Das Tageslimit von 20 Nachrichten ist erreicht. Versuch es morgen wieder."
+    );
+    return;
+  }
 
-      #send-button:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
+  isProcessing = true;
+  userInput.disabled = true;
+  sendButton.disabled = true;
 
-      #mic-button {
-        display: grid;
-        flex: 0 0 48px;
-        width: 48px;
-        min-height: 48px;
-        place-items: center;
-        border: 1px solid #383838;
-        border-radius: 13px;
-        background: #171717;
-        color: #fff;
-        font: inherit;
-        font-size: 20px;
-        cursor: pointer;
-      }
+  addMessageToChat("user", message);
+  userInput.value = "";
+  userInput.style.height = "auto";
 
-      #mic-button:hover:not(:disabled) {
-        background: #292929;
-      }
+  if (typeof startRequestTimer === "function") {
+    startRequestTimer();
+  } else {
+    typingIndicator.classList.add("visible");
+  }
 
-      #mic-button:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
+  chatHistory.push({ role: "user", content: message });
 
-      #mic-button.listening {
-        border-color: #f55;
-        background: #351414;
-      }
+  try {
+    const assistantMessageEl = document.createElement("div");
+    assistantMessageEl.className = "message assistant-message";
 
-      .model-picker {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        color: var(--muted);
-        font-size: 0.8rem;
-      }
+    const assistantTextEl = document.createElement("p");
+    assistantMessageEl.appendChild(assistantTextEl);
+    chatMessages.appendChild(assistantMessageEl);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
 
-      #model-select {
-        max-width: 180px;
-        padding: 7px 28px 7px 10px;
-        border: 1px solid #383838;
-        border-radius: 9px;
-        outline: none;
-        background: #111;
-        color: var(--text);
-        font: inherit;
-        cursor: pointer;
-      }
+    const response = await fetch(`${WORKER_URL}/api/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ messages: chatHistory }),
+    });
 
-      footer {
-        display: none;
-      }
+    if (!response.ok) {
+      throw new Error(
+        `Serverfehler: ${response.status} ${response.statusText}`
+      );
+    }
 
-      @media (max-width: 560px) {
-        header {
-          min-height: 60px;
-          padding: 8px 12px;
+    if (!response.body) {
+      throw new Error("Die Serverantwort enthält keinen Datenstrom.");
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+
+    let responseText = "";
+    let buffer = "";
+    let receivedDone = false;
+
+    function showAssistantText() {
+      assistantTextEl.textContent = responseText;
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function processEvents(events) {
+      for (const data of events) {
+        if (data === "[DONE]") {
+          receivedDone = true;
+          continue;
         }
 
-        .brand-mark {
-          flex-basis: 36px;
-          width: 36px;
-          height: 36px;
-        }
+        try {
+          const jsonData = JSON.parse(data);
+          let content = "";
 
-        .brand-copy p {
-          display: none;
-        }
-
-        .chat-messages {
-          padding: 18px 12px;
-        }
-
-        .message {
-          max-width: 90%;
-          padding: 12px 14px;
-        }
-
-        .message-input {
-          gap: 8px;
-          padding: 9px;
-        }
-
-        .input-row {
-          gap: 8px;
-        }
-
-        #send-button {
-          padding: 0 14px;
-        }
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        *,
-        *::before,
-        *::after {
-          scroll-behavior: auto !important;
-          animation-duration: 0.01ms !important;
-          transition-duration: 0.01ms !important;
-        }
-
-        .startup-screen.fade-out {
-          transition-duration: 0.01ms;
-        }
-
-        .loading-spinner {
-          animation-duration: 1.8s !important;
-        }
-      }
-    </style>
-  </head>
-
-  <body>
-    <div class="startup-screen" id="startup-screen" aria-hidden="true"></div>
-
-  <main class="app">
-    <header>
-      <a class="brand-mark" href="https://kroxenstudios.github.io" aria-label="Zur Startseite"> </a>
-  
-
-        <div class="brand-copy">
-          <h1>KroxAI</h1>
-          <p id="device-info"></p>
-        </div>
-
-        <div class="status">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span>online</span>
-        </div>
-      </header>
-
-      <section class="chat-container" aria-label="Chat">
-        <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
-
-        <div
-          class="typing-indicator"
-          id="typing-indicator"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          <span class="loading-spinner" aria-hidden="true"></span>
-          <span>Antwort wird generiert</span>
-          <span class="request-timer" id="request-timer">0 s</span>
-        </div>
-
-        <div class="message-input">
-          <div class="input-row">
-            <textarea
-              id="user-input"
-              placeholder="Schreib oder sprich eine Nachricht …"
-              rows="1"
-              aria-label="Deine Nachricht"
-            ></textarea>
-
-            <button
-              id="mic-button"
-              type="button"
-              aria-label="Spracheingabe starten"
-              title="Spracheingabe starten"
-            >
-              🎙️
-            </button>
-
-            <button id="send-button" type="button">Senden</button>
-          </div>
-
-          <div class="model-picker">
-            <label for="model-select"></label>
-            <select id="model-select" aria-label="Modell auswählen">
-              <option value="kroxai-1.0">KroxAI 1.0</option>
-            </select>
-          </div>
-        </div>
-      </section>
-
-      <footer>
-        <p>KroxAI</p>
-      </footer>
-    </main>
-
-    <script>
-      function updateDeviceInfo() {
-        const info = document.getElementById("device-info");
-        if (!info) return;
-
-        const isMobile =
-          window.matchMedia("(max-width: 768px)").matches ||
-          window.matchMedia("(pointer: coarse)").matches;
-
-        const deviceType = isMobile ? "Mobilgerät" : "Computer";
-        info.textContent = `${deviceType} · ${window.innerWidth} × ${window.innerHeight}`;
-
-        document.documentElement.dataset.device = isMobile
-          ? "mobile"
-          : "desktop";
-      }
-
-      updateDeviceInfo();
-      window.addEventListener("resize", updateDeviceInfo);
-    </script>
-
-    <script>
-      window.addEventListener("load", () => {
-        const startupScreen = document.getElementById("startup-screen");
-
-        window.setTimeout(() => {
-          startupScreen.classList.add("fade-out");
-
-          startupScreen.addEventListener(
-            "transitionend",
-            () => startupScreen.remove(),
-            { once: true }
-          );
-        }, 1000);
-      });
-    </script>
-
-    <script>
-      let requestTimerInterval = null;
-      let requestStartedAt = null;
-
-      function formatElapsedTime(milliseconds) {
-        return `${Math.floor(milliseconds / 1000)} s`;
-      }
-
-      function startRequestTimer() {
-        const indicator = document.getElementById("typing-indicator");
-        const timer = document.getElementById("request-timer");
-
-        if (!indicator || !timer) return;
-
-        clearInterval(requestTimerInterval);
-        requestStartedAt = Date.now();
-        timer.textContent = "0 s";
-        indicator.classList.add("visible");
-
-        requestTimerInterval = setInterval(() => {
-          timer.textContent = formatElapsedTime(
-            Date.now() - requestStartedAt
-          );
-        }, 250);
-      }
-
-      function stopRequestTimer() {
-        const indicator = document.getElementById("typing-indicator");
-
-        clearInterval(requestTimerInterval);
-        requestTimerInterval = null;
-        requestStartedAt = null;
-
-        if (indicator) {
-          indicator.classList.remove("visible");
-        }
-      }
-    </script>
-
-    <script>
-      const modelSelect = document.getElementById("model-select");
-      window.selectedModel = modelSelect.value;
-
-      modelSelect.addEventListener("change", () => {
-        window.selectedModel = modelSelect.value;
-
-        window.dispatchEvent(
-          new CustomEvent("modelchange", {
-            detail: { model: window.selectedModel }
-          })
-        );
-      });
-    </script>
-
-    <script>
-      const micButton = document.getElementById("mic-button");
-      const speechInput = document.getElementById("user-input");
-
-      const SpeechRecognition =
-        window.SpeechRecognition || window.webkitSpeechRecognition;
-
-      if (!SpeechRecognition) {
-        micButton.disabled = true;
-        micButton.title =
-          "Diese Spracherkennung wird in diesem Browser nicht unterstützt.";
-        micButton.setAttribute(
-          "aria-label",
-          "Spracherkennung wird nicht unterstützt"
-        );
-      } else {
-        const recognition = new SpeechRecognition();
-
-        recognition.lang = "de-DE";
-        recognition.continuous = true;
-        recognition.interimResults = true;
-
-        let finalTranscript = "";
-
-        micButton.addEventListener("click", () => {
-          if (micButton.classList.contains("listening")) {
-            recognition.stop();
-            return;
+          if (typeof jsonData.response === "string") {
+            content = jsonData.response;
+          } else if (
+            typeof jsonData.choices?.[0]?.delta?.content === "string"
+          ) {
+            content = jsonData.choices[0].delta.content;
           }
 
-          finalTranscript = "";
-          micButton.classList.add("listening");
-          micButton.setAttribute("aria-label", "Spracheingabe beenden");
-          micButton.title = "Spracheingabe beenden";
-
-          try {
-            recognition.start();
-          } catch (error) {
-            micButton.classList.remove("listening");
-            micButton.setAttribute("aria-label", "Spracheingabe starten");
-            micButton.title = "Spracheingabe starten";
-            console.error("Spracherkennung konnte nicht gestartet werden:", error);
+          if (content) {
+            responseText += content;
+            showAssistantText();
           }
-        });
-
-        recognition.addEventListener("result", (event) => {
-          let interimTranscript = "";
-
-          for (let i = event.resultIndex; i < event.results.length; i++) {
-            const transcript = event.results[i][0].transcript;
-
-            if (event.results[i].isFinal) {
-              finalTranscript += transcript;
-            } else {
-              interimTranscript += transcript;
-            }
-          }
-
-          userInput.value = finalTranscript + interimTranscript;
-          userInput.dispatchEvent(new Event("input", { bubbles: true }));
-        });
-
-        function stopListening() {
-          micButton.classList.remove("listening");
-          micButton.setAttribute("aria-label", "Spracheingabe starten");
-          micButton.title = "Spracheingabe starten";
+        } catch (error) {
+          console.error("SSE-Daten konnten nicht gelesen werden:", error, data);
         }
-
-        recognition.addEventListener("end", stopListening);
-
-        recognition.addEventListener("error", (event) => {
-          stopListening();
-          console.error("Fehler bei der Spracherkennung:", event.error);
-        });
       }
-    </script>
+    }
 
-    <script src="chat.js"></script>
-  </body>
-</html>
+    while (!receivedDone) {
+      const { done, value } = await reader.read();
+
+      if (done) {
+        buffer += decoder.decode();
+
+        const parsed = consumeSseEvents(`${buffer}\n\n`);
+        processEvents(parsed.events);
+        break;
+      }
+
+      buffer += decoder.decode(value, { stream: true });
+
+      const parsed = consumeSseEvents(buffer);
+      buffer = parsed.buffer;
+      processEvents(parsed.events);
+    }
+
+    if (responseText) {
+      chatHistory.push({ role: "assistant", content: responseText });
+    } else {
+      assistantTextEl.remove();
+      addMessageToChat(
+        "assistant",
+        "Der Server hat keine Antwort zurückgegeben. Prüfe Worker-Logs und Browser-Konsole."
+      );
+    }
+  } catch (error) {
+    console.error("Fehler beim Senden der Nachricht:", error);
+
+    addMessageToChat(
+      "assistant",
+      "Die Nachricht konnte nicht gesendet werden. Prüfe die Worker-URL, CORS-Einstellungen und Browser-Konsole."
+    );
+  } finally {
+    if (typeof stopRequestTimer === "function") {
+      stopRequestTimer();
+    } else {
+      typingIndicator.classList.remove("visible");
+    }
+
+    isProcessing = false;
+    userInput.disabled = false;
+    sendButton.disabled = false;
+    userInput.focus();
+  }
+}
+
+function addMessageToChat(role, content) {
+  const messageEl = document.createElement("div");
+  messageEl.className = `message ${role}-message`;
+
+  const paragraph = document.createElement("p");
+  paragraph.textContent = content;
+
+  messageEl.appendChild(paragraph);
+  chatMessages.appendChild(messageEl);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function consumeSseEvents(inputBuffer) {
+  let buffer = inputBuffer.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const events = [];
+  let eventEndIndex;
+
+  while ((eventEndIndex = buffer.indexOf("\n\n")) !== -1) {
+    const rawEvent = buffer.slice(0, eventEndIndex);
+    buffer = buffer.slice(eventEndIndex + 2);
+
+    const dataLines = rawEvent
+      .split("\n")
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart());
+
+    if (dataLines.length > 0) {
+      events.push(dataLines.join("\n"));
+    }
+  }
+
+  return { events, buffer };
+}
