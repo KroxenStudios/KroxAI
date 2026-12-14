@@ -1,3 +1,8 @@
+/**
+ * Chat-Frontend
+ * Enter sendet, Strg+Enter fügt einen Zeilenumbruch ein.
+ */
+
 const chatMessages = document.getElementById("chat-messages");
 const userInput = document.getElementById("user-input");
 const sendButton = document.getElementById("send-button");
@@ -53,10 +58,11 @@ function setCookieUntilMidnight(name, value) {
   midnight.setHours(24, 0, 0, 0);
 
   const maxAge = Math.max(1, Math.floor((midnight - now) / 1000));
+  const secure = location.protocol === "https:" ? "; Secure" : "";
 
   document.cookie =
     `${encodeURIComponent(name)}=${encodeURIComponent(value)}; ` +
-    `Max-Age=${maxAge}; Path=/; SameSite=Lax; Secure`;
+    `Max-Age=${maxAge}; Path=/; SameSite=Lax${secure}`;
 }
 
 function getDailyMessageCount() {
@@ -68,27 +74,28 @@ function recordDailyMessage() {
   const newCount = getDailyMessageCount() + 1;
   setCookieUntilMidnight(MESSAGE_COUNT_COOKIE, String(newCount));
 
-  if (newCount > DAILY_MESSAGE_LIMIT) {
+  if (newCount >= DAILY_MESSAGE_LIMIT) {
     setCookieUntilMidnight(LIMIT_COOKIE, "1");
-    return false;
   }
 
-  return true;
+  return newCount <= DAILY_MESSAGE_LIMIT;
 }
 
-async function fetchSite(site, path = "") {
-  const safeSite = encodeURIComponent(site);
+async function fetchKroxAiWebsite(path = "") {
   const safePath = path
     .split("/")
+    .filter(Boolean)
     .map((part) => encodeURIComponent(part))
     .join("/");
 
-  const response = await fetch(`/api/sites/${safeSite}/${safePath}`, {
-    method: "GET",
-  });
+  const apiPath = safePath
+    ? `/api/sites/KroxAI/${safePath}`
+    : "/api/sites/KroxAI/";
+
+  const response = await fetch(apiPath, { method: "GET" });
 
   if (!response.ok) {
-    throw new Error(`Website-API-Fehler: ${response.status}`);
+    throw new Error(`website-API-fehler: ${response.status}`);
   }
 
   return response;
@@ -111,7 +118,6 @@ async function sendMessage() {
     return;
   }
 
-  // Zählt die Nachricht vor dem Absenden. Nachrichtenversuche zählen ebenfalls.
   if (!recordDailyMessage()) {
     addMessageToChat(
       "assistant",
@@ -162,7 +168,7 @@ async function sendMessage() {
     }
 
     if (!response.body) {
-      throw new Error("Die Serverantwort enthält keinen Datenstrom.");
+      throw new Error("die serverantwort enthält keinen datenstrom.");
     }
 
     const reader = response.body.getReader();
@@ -201,7 +207,7 @@ async function sendMessage() {
             showAssistantText();
           }
         } catch (error) {
-          console.error("Die Serverantwort konnte nicht gelesen werden:", error);
+          console.error("die serverantwort konnte nicht gelesen werden:", error);
         }
       }
     }
@@ -226,10 +232,10 @@ async function sendMessage() {
       chatHistory.push({ role: "assistant", content: responseText });
     }
   } catch (error) {
-    console.error("Fehler beim Senden der Nachricht:", error);
+    console.error("fehler beim senden der Nachricht:", error);
     addMessageToChat(
       "assistant",
-      "Die Nachricht konnte nicht gesendet werden."
+      "die nachricht konnte nicht gesendet werden."
     );
   } finally {
     if (typeof stopRequestTimer === "function") {
