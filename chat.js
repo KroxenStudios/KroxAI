@@ -4,6 +4,7 @@
  */
 
 const WORKER_URL = "https://kroxai-intern.kroxai.workers.dev";
+const ACCOUNT_TOKEN_KEY = "krox-token";
 
 const chatMessages = document.getElementById("chat-messages");
 const userInput = document.getElementById("user-input");
@@ -127,10 +128,25 @@ function getChatEndpoint() {
   return new URL(`/api/chat/${version}`, WORKER_URL);
 }
 
+function getAccountToken() {
+  try {
+    return localStorage.getItem(ACCOUNT_TOKEN_KEY);
+  } catch (error) {
+    console.error("Der Konto-Token konnte nicht gelesen werden:", error);
+    return null;
+  }
+}
+
 async function sendMessage() {
   const message = userInput.value.trim();
 
   if (message === "" || isProcessing) return;
+
+  const accountToken = getAccountToken();
+  if (!accountToken) {
+    window.KroxAuth?.requireLogin();
+    return;
+  }
 
   if (
     getCookie(LIMIT_COOKIE) === "1" ||
@@ -182,6 +198,7 @@ async function sendMessage() {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Authorization: `Bearer ${accountToken}`,
       },
       body: JSON.stringify({
         messages: chatHistory,
@@ -315,3 +332,9 @@ function consumeSseEvents(buffer) {
 
   return { events, buffer: normalized };
 }
+
+const accountScript = document.createElement("script");
+accountScript.src = new URL("auth.js", location.href).href;
+accountScript.onerror = () =>
+  console.error("Der Konto-Dialog konnte nicht geladen werden.");
+document.body.appendChild(accountScript);
