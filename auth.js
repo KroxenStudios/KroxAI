@@ -218,12 +218,12 @@
     const panel = element("div", { className: "krox-auth-panel" });
     const titles = {
       login: "Bei KroxAI anmelden",
-      register: "Konto erstellen",
-      recover: "Passwort zurücksetzen",
+      register: "konto erstellen",
+      recover: "passwort zurücksetzen",
     };
     panel.append(
       element("h2", { id: "krox-auth-title" }, titles[mode]),
-      element("p", {}, "Melde dich mit deinem Junkwing-Konto an oder erstelle ein KroxenStudios-Konto.")
+      element("p", {}, "melde dich mit deinem KroxenStudios-konto an oder erstelle eins.")
     );
 
     if (notice) panel.append(element("p", { role: "status" }, notice));
@@ -280,7 +280,7 @@
         minlength: "8",
         required: "required",
       });
-      repeat.placeholder = "Passwort wiederholen";
+      repeat.placeholder = "passwort wiederholen";
       form.append(element("label", { for: repeat.id }, repeat.placeholder), repeat);
     }
 
@@ -290,12 +290,12 @@
       event.preventDefault();
       const name = username.value.trim().toLowerCase();
       if (repeat && password.value !== repeat.value) {
-        error.textContent = "Die Passwörter stimmen nicht überein.";
+        error.textContent = "die passwörter stimmen nicht überein.";
         error.hidden = false;
         return;
       }
       if (repeat && password.value.length < 8) {
-        error.textContent = "Das Passwort braucht mindestens 8 Zeichen.";
+        error.textContent = "das passwort braucht mindestens 8 zeichen.";
         error.hidden = false;
         return;
       }
@@ -373,8 +373,8 @@
         showForm("login", "Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an.");
         return;
       }
-      showForm("login", "Deine Anmeldung konnte nicht geprüft werden. Prüfe deine Verbindung und melde dich erneut an.");
-      console.error("Die gespeicherte Anmeldung konnte nicht geprüft werden:", error);
+      showForm("login", "deine anmeldung konnte nicht geprüft werden. prüfe deine verbindung und melde dich erneut an.");
+      console.error("die gespeicherte anmeldung konnte nicht geprüft werden:", error);
     }
   }
 
