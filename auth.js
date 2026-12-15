@@ -155,7 +155,13 @@
 
   function enterChat(username) {
     screen.hidden = true;
-    setStatus(username || localGet(USER_KEY) || "Konto");
+    const accountName = username || localGet(USER_KEY) || "Konto";
+    setStatus(accountName);
+    window.dispatchEvent(
+      new CustomEvent("krox-auth-success", {
+        detail: { username: accountName },
+      })
+    );
   }
 
   function saveSession(data) {
