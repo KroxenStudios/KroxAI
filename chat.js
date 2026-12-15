@@ -250,10 +250,10 @@ async function sendMessage() {
   )
     return;
 
-  if (selectedImageDataUrl && message !== "") {
+  if (selectedImageDataUrl && message.length > 1000) {
     addMessageToChat(
       "assistant",
-      "Bitte sende Bildbeschreibung und Textnachricht getrennt."
+      "Die Frage zum Bild darf höchstens 1000 Zeichen lang sein."
     );
     return;
   }
@@ -306,7 +306,7 @@ async function sendPendingMessage(message, alreadyInHistory) {
 
   if (!alreadyInHistory) {
     if (imageDataUrl) {
-      addImageMessage(imageDataUrl);
+      addImageMessage(imageDataUrl, message);
     } else {
       addMessageToChat("user", message);
     }
@@ -342,7 +342,10 @@ async function sendPendingMessage(message, alreadyInHistory) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${accountToken}`,
         },
-        body: JSON.stringify({ image: imageDataUrl }),
+        body: JSON.stringify({
+          image: imageDataUrl,
+          ...(message ? { question: message } : {}),
+        }),
       });
 
       if (!response.ok) {
@@ -359,11 +362,12 @@ async function sendPendingMessage(message, alreadyInHistory) {
       }
 
       const result = await response.json();
-      if (typeof result.caption !== "string") {
-        throw new Error("Die Serverantwort enthält keine Bildbeschreibung.");
+      const imageResponseText = result.answer || result.caption;
+      if (typeof imageResponseText !== "string") {
+        throw new Error("Die Serverantwort enthält keine Bildanalyse.");
       }
 
-      assistantTextEl.textContent = result.caption;
+      assistantTextEl.textContent = imageResponseText;
       clearSelectedImage();
       return;
     }
@@ -494,7 +498,7 @@ function addMessageToChat(role, content) {
   chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
-function addImageMessage(imageDataUrl) {
+function addImageMessage(imageDataUrl, question) {
   const messageEl = document.createElement("div");
   messageEl.className = "message user-message";
 
@@ -504,6 +508,11 @@ function addImageMessage(imageDataUrl) {
   image.alt = "gesendetes bild";
 
   messageEl.appendChild(image);
+  if (question) {
+    const paragraph = document.createElement("p");
+    paragraph.textContent = question;
+    messageEl.appendChild(paragraph);
+  }
   chatMessages.appendChild(messageEl);
   chatMessages.scrollTop = chatMessages.scrollHeight;
 }
