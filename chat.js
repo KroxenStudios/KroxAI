@@ -9,17 +9,29 @@ const chatMessages = document.getElementById("chat-messages");
 const userInput = document.getElementById("user-input");
 const sendButton = document.getElementById("send-button");
 const typingIndicator = document.getElementById("typing-indicator");
+const modelSelect = document.getElementById("model-select");
 
 const DAILY_MESSAGE_LIMIT = 20;
 const MESSAGE_COUNT_COOKIE = "kroxai_message_count";
 const LIMIT_COOKIE = "kroxai_daily_limit";
+const SUPPORTED_VERSIONS = new Set(["1.0", "1.1"]);
 
 let chatHistory = [];
 let isProcessing = false;
 
-if (!chatMessages || !userInput || !sendButton || !typingIndicator) {
+if (
+  !chatMessages ||
+  !userInput ||
+  !sendButton ||
+  !typingIndicator ||
+  !modelSelect
+) {
   console.error("Chat konnte nicht gestartet werden: Ein UI-Element fehlt.");
 } else {
+  if (!SUPPORTED_VERSIONS.has(modelSelect.value)) {
+    modelSelect.value = "1.1";
+  }
+
   userInput.addEventListener("input", function () {
     this.style.height = "auto";
     this.style.height = `${this.scrollHeight}px`;
@@ -105,6 +117,16 @@ async function fetchKroxAiWebsite(path = "") {
   return response;
 }
 
+function getChatEndpoint() {
+  const version = modelSelect.value;
+
+  if (!SUPPORTED_VERSIONS.has(version)) {
+    throw new Error(`nicht unterstützte KroxAI-Version: ${version}`);
+  }
+
+  return new URL(`/api/chat/${version}`, WORKER_URL);
+}
+
 async function sendMessage() {
   const message = userInput.value.trim();
 
@@ -133,6 +155,7 @@ async function sendMessage() {
   isProcessing = true;
   userInput.disabled = true;
   sendButton.disabled = true;
+  modelSelect.disabled = true;
 
   addMessageToChat("user", message);
 
@@ -155,9 +178,7 @@ async function sendMessage() {
     assistantMessageEl.appendChild(assistantTextEl);
     chatMessages.appendChild(assistantMessageEl);
 
-    chatMessages.scrollTop = chatMessages.scrollHeight;
-
-    const response = await fetch(new URL("/api/chat", WORKER_URL), {
+    const response = await fetch(getChatEndpoint(), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -168,7 +189,9 @@ async function sendMessage() {
     });
 
     if (!response.ok) {
-      throw new Error(`Serverfehler: ${response.status} ${response.statusText}`);
+      throw new Error(
+        `Serverfehler: ${response.status} ${response.statusText}`
+      );
     }
 
     if (!response.body) {
@@ -211,7 +234,10 @@ async function sendMessage() {
             showAssistantText();
           }
         } catch (error) {
-          console.error("Die Serverantwort konnte nicht gelesen werden:", error);
+          console.error(
+            "Die Serverantwort konnte nicht gelesen werden:",
+            error
+          );
         }
       }
     }
@@ -251,6 +277,7 @@ async function sendMessage() {
     isProcessing = false;
     userInput.disabled = false;
     sendButton.disabled = false;
+    modelSelect.disabled = false;
     userInput.focus();
   }
 }
