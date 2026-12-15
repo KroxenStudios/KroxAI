@@ -19,6 +19,8 @@ const SUPPORTED_VERSIONS = new Set(["1.0", "1.1"]);
 
 let chatHistory = [];
 let isProcessing = false;
+let pendingMessage = null;
+let pendingAlreadyInHistory = false;
 
 if (
   !chatMessages ||
@@ -144,28 +146,40 @@ async function sendMessage() {
 
   const accountToken = getAccountToken();
   if (!accountToken) {
+    pendingMessage = message;
+    pendingAlreadyInHistory = false;
+    userInput.value = "";
+    userInput.style.height = "auto";
     window.KroxAuth?.requireLogin();
     return;
   }
 
-  if (
-    getCookie(LIMIT_COOKIE) === "1" ||
-    getDailyMessageCount() >= DAILY_MESSAGE_LIMIT
-  ) {
-    setCookieUntilMidnight(LIMIT_COOKIE, "1");
-    addMessageToChat(
-      "assistant",
-      "Das Tageslimit von 20 Nachrichten ist erreicht."
-    );
-    return;
-  }
+  await sendPendingMessage(message, false);
+}
 
-  if (!recordDailyMessage()) {
-    addMessageToChat(
-      "assistant",
-      "Das Tageslimit von 20 Nachrichten ist erreicht. Versuch es morgen wieder."
-    );
-    return;
+async function sendPendingMessage(message, alreadyInHistory) {
+  const accountToken = getAccountToken();
+
+  if (!alreadyInHistory) {
+    if (
+      getCookie(LIMIT_COOKIE) === "1" ||
+      getDailyMessageCount() >= DAILY_MESSAGE_LIMIT
+    ) {
+      setCookieUntilMidnight(LIMIT_COOKIE, "1");
+      addMessageToChat(
+        "assistant",
+        "Das Tageslimit von 20 Nachrichten ist erreicht."
+      );
+      return;
+    }
+
+    if (!recordDailyMessage()) {
+      addMessageToChat(
+        "assistant",
+        "Das Tageslimit von 20 Nachrichten ist erreicht. Versuch es morgen wieder."
+      );
+      return;
+    }
   }
 
   isProcessing = true;
@@ -173,10 +187,14 @@ async function sendMessage() {
   sendButton.disabled = true;
   modelSelect.disabled = true;
 
-  addMessageToChat("user", message);
+  if (!alreadyInHistory) {
+    addMessageToChat("user", message);
+  }
 
-  userInput.value = "";
-  userInput.style.height = "auto";
+  if (!alreadyInHistory) {
+    userInput.value = "";
+    userInput.style.height = "auto";
+  }
 
   if (typeof startRequestTimer === "function") {
     startRequestTimer();
@@ -184,7 +202,9 @@ async function sendMessage() {
     typingIndicator.classList.add("visible");
   }
 
-  chatHistory.push({ role: "user", content: message });
+  if (!alreadyInHistory) {
+    chatHistory.push({ role: "user", content: message });
+  }
 
   try {
     const assistantMessageEl = document.createElement("div");
@@ -206,6 +226,13 @@ async function sendMessage() {
     });
 
     if (!response.ok) {
+      if (response.status === 401) {
+        pendingMessage = message;
+        pendingAlreadyInHistory = true;
+        assistantMessageEl.remove();
+        window.KroxAuth?.requireLogin();
+        return;
+      }
       throw new Error(
         `Serverfehler: ${response.status} ${response.statusText}`
       );
@@ -332,6 +359,16 @@ function consumeSseEvents(buffer) {
 
   return { events, buffer: normalized };
 }
+
+window.addEventListener("krox-auth-success", () => {
+  if (!pendingMessage) return;
+
+  const message = pendingMessage;
+  const alreadyInHistory = pendingAlreadyInHistory;
+  pendingMessage = null;
+  pendingAlreadyInHistory = false;
+  sendPendingMessage(message, alreadyInHistory);
+});
 
 const accountScript = document.createElement("script");
 accountScript.src = new URL("auth.js", location.href).href;
