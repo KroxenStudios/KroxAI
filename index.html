@@ -167,6 +167,15 @@
         color: #fff;
       }
 
+      .chat-image {
+        display: block;
+        width: auto;
+        max-width: min(100%, 420px);
+        max-height: 320px;
+        border-radius: 10px;
+        object-fit: contain;
+      }
+
       .typing-indicator {
         display: none;
         flex: 0 0 auto;
@@ -267,6 +276,7 @@
         cursor: not-allowed;
       }
 
+      #image-button,
       #mic-button {
         display: grid;
         flex: 0 0 48px;
@@ -282,13 +292,66 @@
         cursor: pointer;
       }
 
+      #image-button:hover:not(:disabled),
       #mic-button:hover:not(:disabled) {
         background: #292929;
       }
 
+      #image-button:disabled,
       #mic-button:disabled {
         opacity: 0.5;
         cursor: not-allowed;
+      }
+
+      .image-preview {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: fit-content;
+        max-width: 100%;
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #050505;
+      }
+
+      .image-preview[hidden] {
+        display: none;
+      }
+
+      .image-preview img {
+        width: 52px;
+        height: 52px;
+        border-radius: 7px;
+        object-fit: cover;
+      }
+
+      .image-preview-copy {
+        display: grid;
+        gap: 3px;
+        min-width: 0;
+        color: var(--muted);
+        font-size: 0.75rem;
+      }
+
+      #image-file-name {
+        max-width: min(52vw, 260px);
+        overflow: hidden;
+        color: var(--text);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      #remove-image-button {
+        width: 32px;
+        height: 32px;
+        flex: 0 0 32px;
+        border: 1px solid #383838;
+        border-radius: 9px;
+        background: #171717;
+        color: var(--text);
+        font: inherit;
+        cursor: pointer;
       }
 
       #mic-button.listening {
@@ -440,13 +503,38 @@
         </div>
 
         <div class="message-input">
+          <div class="image-preview" id="image-preview" hidden>
+            <img id="image-preview-thumbnail" alt="bildvorschau" />
+            <div class="image-preview-copy">
+              <span id="image-file-name"></span>
+              <span>bildbeschreibung · max. 7 mib</span>
+            </div>
+            <button
+              id="remove-image-button"
+              type="button"
+              aria-label="bild entfernen"
+              title="bild entfernen"
+            >
+              ×
+            </button>
+          </div>
+
           <div class="input-row">
             <textarea
               id="user-input"
-              placeholder="schreib oder sprich eine nachricht …"
+              placeholder="schreib oder sprich eine nachricht · bild einfügen mit strg+v …"
               rows="1"
               aria-label="deine nachricht"
             ></textarea>
+
+            <button
+              id="image-button"
+              type="button"
+              aria-label="bild auswählen"
+              title="bild auswählen"
+            >
+              🖼️
+            </button>
 
             <button
               id="mic-button"
@@ -459,6 +547,7 @@
 
             <button id="send-button" type="button">senden</button>
           </div>
+          <input id="image-input" type="file" accept="image/*" hidden />
 
           <div class="model-picker">
             <label for="model-select">modell</label>
