@@ -11,14 +11,23 @@ const userInput = document.getElementById("user-input");
 const sendButton = document.getElementById("send-button");
 const typingIndicator = document.getElementById("typing-indicator");
 const modelSelect = document.getElementById("model-select");
+const imageButton = document.getElementById("image-button");
+const imageInput = document.getElementById("image-input");
+const imagePreview = document.getElementById("image-preview");
+const imagePreviewThumbnail = document.getElementById("image-preview-thumbnail");
+const imageFileName = document.getElementById("image-file-name");
+const removeImageButton = document.getElementById("remove-image-button");
 
 const DAILY_MESSAGE_LIMIT = 20;
 const MESSAGE_COUNT_COOKIE = "kroxai_message_count";
 const LIMIT_COOKIE = "kroxai_daily_limit";
+const MAX_IMAGE_FILE_SIZE = 7 * 1024 * 1024;
 const SUPPORTED_VERSIONS = new Set(["1.0", "1.1"]);
 
 let chatHistory = [];
 let isProcessing = false;
+let isImageLoading = false;
+let selectedImageDataUrl = null;
 let pendingMessage = null;
 let pendingAlreadyInHistory = false;
 
@@ -27,7 +36,13 @@ if (
   !userInput ||
   !sendButton ||
   !typingIndicator ||
-  !modelSelect
+  !modelSelect ||
+  !imageButton ||
+  !imageInput ||
+  !imagePreview ||
+  !imagePreviewThumbnail ||
+  !imageFileName ||
+  !removeImageButton
 ) {
   console.error("Chat konnte nicht gestartet werden: Ein UI-Element fehlt.");
 } else {
@@ -39,6 +54,8 @@ if (
     this.style.height = "auto";
     this.style.height = `${this.scrollHeight}px`;
   });
+
+  userInput.addEventListener("paste", handleImagePaste);
 
   userInput.addEventListener("keydown", function (event) {
     if (event.key !== "Enter") return;
@@ -58,6 +75,9 @@ if (
   });
 
   sendButton.addEventListener("click", sendMessage);
+  imageButton.addEventListener("click", () => imageInput.click());
+  imageInput.addEventListener("change", handleImageSelection);
+  removeImageButton.addEventListener("click", clearSelectedImage);
 }
 
 function getCookie(name) {
@@ -139,10 +159,104 @@ function getAccountToken() {
   }
 }
 
+function handleImageSelection() {
+  const file = imageInput.files?.[0];
+  if (!file) return;
+
+  loadImageFile(file);
+}
+
+function handleImagePaste(event) {
+  const clipboardItems = Array.from(event.clipboardData?.items ?? []);
+  const imageItem = clipboardItems.find((item) =>
+    item.type.startsWith("image/")
+  );
+  const imageFile =
+    imageItem?.getAsFile() ??
+    Array.from(event.clipboardData?.files ?? []).find((file) =>
+      file.type.startsWith("image/")
+    );
+
+  if (!imageFile) return;
+
+  event.preventDefault();
+  const file = imageFile.name
+    ? imageFile
+    : new File(
+        [imageFile],
+        `eingefügtes-bild.${imageFile.type.split("/")[1] || "png"}`,
+        { type: imageFile.type }
+      );
+  loadImageFile(file);
+}
+
+function loadImageFile(file) {
+  if (!file.type.startsWith("image/")) {
+    addMessageToChat("assistant", "Bitte wähle eine Bilddatei aus.");
+    imageInput.value = "";
+    return;
+  }
+
+  if (file.size > MAX_IMAGE_FILE_SIZE) {
+    addMessageToChat(
+      "assistant",
+      "Das Bild ist zu groß. Die maximale Dateigröße beträgt 7 MiB."
+    );
+    imageInput.value = "";
+    return;
+  }
+
+  isImageLoading = true;
+  sendButton.disabled = true;
+  const reader = new FileReader();
+  reader.addEventListener("load", () => {
+    if (typeof reader.result !== "string") {
+      addMessageToChat("assistant", "Das Bild konnte nicht geladen werden.");
+      isImageLoading = false;
+      sendButton.disabled = isProcessing;
+      return;
+    }
+
+    selectedImageDataUrl = reader.result;
+    imagePreviewThumbnail.src = reader.result;
+    imageFileName.textContent = file.name;
+    imagePreview.hidden = false;
+    isImageLoading = false;
+    sendButton.disabled = isProcessing;
+  });
+  reader.addEventListener("error", () => {
+    addMessageToChat("assistant", "Das Bild konnte nicht geladen werden.");
+    isImageLoading = false;
+    sendButton.disabled = isProcessing;
+  });
+  reader.readAsDataURL(file);
+}
+
+function clearSelectedImage() {
+  selectedImageDataUrl = null;
+  imagePreviewThumbnail.removeAttribute("src");
+  imageFileName.textContent = "";
+  imagePreview.hidden = true;
+  imageInput.value = "";
+}
+
 async function sendMessage() {
   const message = userInput.value.trim();
 
-  if (message === "" || isProcessing) return;
+  if (
+    (message === "" && !selectedImageDataUrl) ||
+    isProcessing ||
+    isImageLoading
+  )
+    return;
+
+  if (selectedImageDataUrl && message !== "") {
+    addMessageToChat(
+      "assistant",
+      "Bitte sende Bildbeschreibung und Textnachricht getrennt."
+    );
+    return;
+  }
 
   const accountToken = getAccountToken();
   if (!accountToken) {
@@ -159,6 +273,7 @@ async function sendMessage() {
 
 async function sendPendingMessage(message, alreadyInHistory) {
   const accountToken = getAccountToken();
+  const imageDataUrl = selectedImageDataUrl;
 
   if (!alreadyInHistory) {
     if (
@@ -186,9 +301,15 @@ async function sendPendingMessage(message, alreadyInHistory) {
   userInput.disabled = true;
   sendButton.disabled = true;
   modelSelect.disabled = true;
+  imageButton.disabled = true;
+  removeImageButton.disabled = true;
 
   if (!alreadyInHistory) {
-    addMessageToChat("user", message);
+    if (imageDataUrl) {
+      addImageMessage(imageDataUrl);
+    } else {
+      addMessageToChat("user", message);
+    }
   }
 
   if (!alreadyInHistory) {
@@ -202,7 +323,7 @@ async function sendPendingMessage(message, alreadyInHistory) {
     typingIndicator.classList.add("visible");
   }
 
-  if (!alreadyInHistory) {
+  if (!alreadyInHistory && !imageDataUrl) {
     chatHistory.push({ role: "user", content: message });
   }
 
@@ -213,6 +334,39 @@ async function sendPendingMessage(message, alreadyInHistory) {
     const assistantTextEl = document.createElement("p");
     assistantMessageEl.appendChild(assistantTextEl);
     chatMessages.appendChild(assistantMessageEl);
+
+    if (imageDataUrl) {
+      const response = await fetch(new URL("/api/image-to-text", WORKER_URL), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accountToken}`,
+        },
+        body: JSON.stringify({ image: imageDataUrl }),
+      });
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          pendingMessage = message;
+          pendingAlreadyInHistory = true;
+          assistantMessageEl.remove();
+          window.KroxAuth?.requireLogin();
+          return;
+        }
+        throw new Error(
+          `Serverfehler: ${response.status} ${response.statusText}`
+        );
+      }
+
+      const result = await response.json();
+      if (typeof result.caption !== "string") {
+        throw new Error("Die Serverantwort enthält keine Bildbeschreibung.");
+      }
+
+      assistantTextEl.textContent = result.caption;
+      clearSelectedImage();
+      return;
+    }
 
     const response = await fetch(getChatEndpoint(), {
       method: "POST",
@@ -322,6 +476,8 @@ async function sendPendingMessage(message, alreadyInHistory) {
     userInput.disabled = false;
     sendButton.disabled = false;
     modelSelect.disabled = false;
+    imageButton.disabled = false;
+    removeImageButton.disabled = false;
     userInput.focus();
   }
 }
@@ -334,6 +490,20 @@ function addMessageToChat(role, content) {
   paragraph.textContent = content;
 
   messageEl.appendChild(paragraph);
+  chatMessages.appendChild(messageEl);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function addImageMessage(imageDataUrl) {
+  const messageEl = document.createElement("div");
+  messageEl.className = "message user-message";
+
+  const image = document.createElement("img");
+  image.className = "chat-image";
+  image.src = imageDataUrl;
+  image.alt = "gesendetes bild";
+
+  messageEl.appendChild(image);
   chatMessages.appendChild(messageEl);
   chatMessages.scrollTop = chatMessages.scrollHeight;
 }
@@ -361,7 +531,7 @@ function consumeSseEvents(buffer) {
 }
 
 window.addEventListener("krox-auth-success", () => {
-  if (!pendingMessage) return;
+  if (pendingMessage === null) return;
 
   const message = pendingMessage;
   const alreadyInHistory = pendingAlreadyInHistory;
