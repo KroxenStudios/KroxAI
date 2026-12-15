@@ -461,9 +461,10 @@
           </div>
 
           <div class="model-picker">
-            <label for="model-select"></label>
+            <label for="model-select">modell</label>
             <select id="model-select" aria-label="modell auswählen">
-              <option value="kroxai-1.0">kroxai 1.0</option>
+              <option value="1.0">kroxai 1.0</option>
+              <option value="1.1" selected>kroxai 1.1</option>
             </select>
           </div>
         </div>
@@ -501,6 +502,8 @@
         const startupScreen = document.getElementById("startup-screen");
 
         window.setTimeout(() => {
+          if (!startupScreen) return;
+
           startupScreen.classList.add("fade-out");
 
           startupScreen.addEventListener(
@@ -549,21 +552,6 @@
           indicator.classList.remove("visible");
         }
       }
-    </script>
-
-    <script>
-      const modelSelect = document.getElementById("model-select");
-      window.selectedModel = modelSelect.value;
-
-      modelSelect.addEventListener("change", () => {
-        window.selectedModel = modelSelect.value;
-
-        window.dispatchEvent(
-          new CustomEvent("modelchange", {
-            detail: { model: window.selectedModel }
-          })
-        );
-      });
     </script>
 
     <script>
