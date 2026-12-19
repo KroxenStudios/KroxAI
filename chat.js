@@ -18,7 +18,7 @@ const imagePreviewThumbnail = document.getElementById("image-preview-thumbnail")
 const imageFileName = document.getElementById("image-file-name");
 const removeImageButton = document.getElementById("remove-image-button");
 
-const DAILY_MESSAGE_LIMIT = 20;
+const DAILY_MESSAGE_LIMIT = 100;
 const MESSAGE_COUNT_COOKIE = "kroxai_message_count";
 const LIMIT_COOKIE = "kroxai_daily_limit";
 const MAX_IMAGE_FILE_SIZE = 7 * 1024 * 1024;
@@ -283,7 +283,7 @@ async function sendPendingMessage(message, alreadyInHistory) {
       setCookieUntilMidnight(LIMIT_COOKIE, "1");
       addMessageToChat(
         "assistant",
-        "Das Tageslimit von 20 Nachrichten ist erreicht."
+        "Das Tageslimit von 100 Nachrichten ist erreicht."
       );
       return;
     }
@@ -291,7 +291,7 @@ async function sendPendingMessage(message, alreadyInHistory) {
     if (!recordDailyMessage()) {
       addMessageToChat(
         "assistant",
-        "Das Tageslimit von 20 Nachrichten ist erreicht. Versuch es morgen wieder."
+        "Das Tageslimit von 100 Nachrichten ist erreicht. Versuch es morgen wieder."
       );
       return;
     }
