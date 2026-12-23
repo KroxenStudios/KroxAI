@@ -106,7 +106,6 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        margin-left: auto;
         color: var(--muted);
         font-size: 0.85rem;
       }
@@ -165,15 +164,6 @@
         border-top-right-radius: 7px;
         background: var(--user-bubble);
         color: #fff;
-      }
-
-      .chat-image {
-        display: block;
-        width: auto;
-        max-width: min(100%, 420px);
-        max-height: 320px;
-        border-radius: 10px;
-        object-fit: contain;
       }
 
       .typing-indicator {
@@ -276,7 +266,6 @@
         cursor: not-allowed;
       }
 
-      #image-button,
       #mic-button {
         display: grid;
         flex: 0 0 48px;
@@ -292,66 +281,13 @@
         cursor: pointer;
       }
 
-      #image-button:hover:not(:disabled),
       #mic-button:hover:not(:disabled) {
         background: #292929;
       }
 
-      #image-button:disabled,
       #mic-button:disabled {
         opacity: 0.5;
         cursor: not-allowed;
-      }
-
-      .image-preview {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        width: fit-content;
-        max-width: 100%;
-        padding: 8px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: #050505;
-      }
-
-      .image-preview[hidden] {
-        display: none;
-      }
-
-      .image-preview img {
-        width: 52px;
-        height: 52px;
-        border-radius: 7px;
-        object-fit: cover;
-      }
-
-      .image-preview-copy {
-        display: grid;
-        gap: 3px;
-        min-width: 0;
-        color: var(--muted);
-        font-size: 0.75rem;
-      }
-
-      #image-file-name {
-        max-width: min(52vw, 260px);
-        overflow: hidden;
-        color: var(--text);
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      #remove-image-button {
-        width: 32px;
-        height: 32px;
-        flex: 0 0 32px;
-        border: 1px solid #383838;
-        border-radius: 9px;
-        background: #171717;
-        color: var(--text);
-        font: inherit;
-        cursor: pointer;
       }
 
       #mic-button.listening {
@@ -361,10 +297,33 @@
 
       .model-picker {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
         color: var(--muted);
         font-size: 0.8rem;
+      }
+
+      .search-picker {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--muted);
+        font-size: 0.8rem;
+        cursor: pointer;
+      }
+
+      #web-search {
+        accent-color: #eee;
+      }
+
+      .denkwahl {
+        padding: 7px 10px;
+        border: 1px solid #383838;
+        border-radius: 9px;
+        background: #111;
+        color: var(--text);
+        font: inherit;
       }
 
       #model-select {
@@ -377,6 +336,202 @@
         color: var(--text);
         font: inherit;
         cursor: pointer;
+      }
+
+      .tool-menu {
+        position: relative;
+      }
+
+      .tool-menu summary {
+        padding: 6px 11px;
+        border: 1px solid #383838;
+        border-radius: 9px;
+        background: #111;
+        color: var(--text);
+        font: inherit;
+        cursor: pointer;
+        list-style: none;
+      }
+
+      .tool-panel {
+        position: absolute;
+        z-index: 5;
+        right: 0;
+        bottom: calc(100% + 8px);
+        width: min(320px, 86vw);
+        max-height: 60vh;
+        overflow-y: auto;
+        padding: 10px 12px;
+        border: 1px solid #383838;
+        border-radius: 13px;
+        background: #0d0d0d;
+      }
+
+      .tool-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 5px 0;
+      }
+
+      .tool-row button,
+      #image-remove {
+        border: 1px solid #2c2c2c;
+        border-radius: 7px;
+        background: #171717;
+        color: var(--muted);
+        font: inherit;
+        cursor: pointer;
+      }
+
+      #image-button {
+        min-height: 48px;
+        padding: 0 14px;
+        border: 1px solid #383838;
+        border-radius: 13px;
+        background: #171717;
+        color: #fff;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      .image-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .image-bar[hidden] {
+        display: none;
+      }
+
+      #image-preview {
+        width: 56px;
+        height: 56px;
+        object-fit: cover;
+        border: 1px solid #383838;
+        border-radius: 9px;
+      }
+
+      #image-mode,
+      #image-remove {
+        padding: 7px 10px;
+      }
+
+      #image-mode {
+        border: 1px solid #383838;
+        border-radius: 9px;
+        background: #111;
+        color: var(--text);
+        font: inherit;
+      }
+
+      .tool-note {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--muted);
+        font-size: 0.75rem;
+      }
+
+      header .tool-menu.oben {
+        font-size: 0.8rem;
+      }
+
+      .brand-copy {
+        margin-right: auto;
+      }
+
+      .oben .tool-panel {
+        top: calc(100% + 8px);
+        bottom: auto;
+      }
+
+      .tool-row .eintrag {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        background: none;
+        color: var(--text);
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
+
+      .tool-row.offen .eintrag {
+        font-weight: 700;
+      }
+
+      .breit,
+      #memory-input {
+        width: 100%;
+        margin-bottom: 6px;
+        padding: 7px;
+        border: 1px solid #2c2c2c;
+        border-radius: 7px;
+        background: #171717;
+        color: var(--text);
+        font: inherit;
+      }
+
+      .message .inhalt > * + * {
+        margin-top: 9px;
+      }
+
+      .message ul,
+      .message ol {
+        margin-bottom: 0;
+        padding-left: 20px;
+      }
+
+      .message h4 {
+        margin-bottom: 0;
+      }
+
+      .message a {
+        color: #9cc4ff;
+        overflow-wrap: anywhere;
+      }
+
+      .message code {
+        padding: 1px 4px;
+        border-radius: 5px;
+        background: #1d1d1d;
+        font-family: Consolas, monospace;
+        font-size: 0.9em;
+      }
+
+      .codeblock {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        min-width: 0;
+        color: var(--muted);
+        font-size: 0.75rem;
+      }
+
+      .codeblock button {
+        border: 0;
+        background: none;
+        color: var(--muted);
+        font: inherit;
+        cursor: pointer;
+      }
+
+      .codeblock pre {
+        grid-column: 1 / -1;
+        max-width: 100%;
+        margin: 4px 0 0;
+        padding: 10px;
+        overflow-x: auto;
+        border-radius: 9px;
+        background: #050505;
+        color: var(--text);
+        font-size: 0.85rem;
+      }
+
+      .codeblock pre code {
+        padding: 0;
+        background: none;
       }
 
       footer.site-footer {
@@ -410,6 +565,19 @@
           flex-basis: 36px;
           width: 36px;
           height: 36px;
+        }
+
+        .status {
+          display: none;
+        }
+
+        header .tool-menu.oben {
+          position: static;
+        }
+
+        .oben .tool-panel {
+          top: 62px;
+          right: 8px;
         }
 
         .brand-copy p {
@@ -481,6 +649,24 @@
           <p id="device-info"></p>
         </div>
 
+        <details class="tool-menu oben" id="chat-menu">
+          <summary>chats</summary>
+          <div class="tool-panel">
+            <button id="new-chat" class="breit" type="button">neuer chat</button>
+            <div id="chat-list"></div>
+          </div>
+        </details>
+        <details class="tool-menu oben">
+          <summary>gedächtnis (<span id="memory-count">0</span>)</summary>
+          <div class="tool-panel">
+            <div id="memory-list"></div>
+            <form id="memory-add">
+              <input id="memory-input" maxlength="200" placeholder="selbst eintragen" aria-label="neuer eintrag" />
+              <button class="breit" type="submit">merken</button>
+            </form>
+          </div>
+        </details>
+
         <div class="status">
           <span class="status-dot" aria-hidden="true"></span>
           <span>online</span>
@@ -503,38 +689,25 @@
         </div>
 
         <div class="message-input">
-          <div class="image-preview" id="image-preview" hidden>
-            <img id="image-preview-thumbnail" alt="bildvorschau" />
-            <div class="image-preview-copy">
-              <span id="image-file-name"></span>
-              <span>bildbeschreibung · max. 7 mib</span>
-            </div>
-            <button
-              id="remove-image-button"
-              type="button"
-              aria-label="bild entfernen"
-              title="bild entfernen"
-            >
-              ×
-            </button>
+          <div class="image-bar" id="image-bar" hidden>
+            <img id="image-preview" alt="angehängtes bild" />
+            <select id="image-mode" aria-label="was mit dem bild passieren soll">
+              <option value="text">text ablesen</option>
+              <option value="beschreiben">beschreiben oder fragen</option>
+            </select>
+            <button id="image-remove" type="button">entfernen</button>
           </div>
 
           <div class="input-row">
             <textarea
               id="user-input"
-              placeholder="schreib, sprich oder frage zum bild · bild einfügen mit strg+v …"
+              placeholder="schreib oder sprich eine nachricht …"
               rows="1"
               aria-label="deine nachricht"
             ></textarea>
 
-            <button
-              id="image-button"
-              type="button"
-              aria-label="bild auswählen"
-              title="bild auswählen"
-            >
-              🖼️
-            </button>
+            <input id="image-input" type="file" accept="image/*" hidden />
+            <button id="image-button" type="button" title="bild anhängen, einfügen oder reinziehen">bild</button>
 
             <button
               id="mic-button"
@@ -547,7 +720,6 @@
 
             <button id="send-button" type="button">senden</button>
           </div>
-          <input id="image-input" type="file" accept="image/*" hidden />
 
           <div class="model-picker">
             <label for="model-select">modell</label>
@@ -555,6 +727,24 @@
               <option value="1.0">kroxai 1.0</option>
               <option value="1.1" selected>kroxai 1.1</option>
             </select>
+            <select id="think-mode" class="denkwahl" aria-label="wie gründlich gedacht wird">
+              <option value="gruendlich" selected>gründlich</option>
+              <option value="schnell">schnell</option>
+            </select>
+            <label class="search-picker" for="web-search">
+              <input
+                id="web-search"
+                type="checkbox"
+                aria-label="websuche einschalten"
+              />
+              websuche
+            </label>
+            <details class="tool-menu" id="tool-menu">
+              <summary>werkzeuge (<span id="tool-count">0</span>)</summary>
+              <div class="tool-panel">
+                <div id="tool-list"></div>
+              </div>
+            </details>
           </div>
         </div>
       </section>
@@ -723,6 +913,10 @@
       }
     </script>
 
+    <script src="anzeige.js"></script>
+    <script src="speicher.js"></script>
+    <script src="werkzeug-menu.js"></script>
+    <script src="bild.js"></script>
     <script src="chat.js"></script>
   </body>
 </html>

@@ -3,33 +3,24 @@
  * enter sendet, strg+enter fügt zeilenumbruch ein.
  */
 
-const WORKER_URL = "https://kroxai-intern.kroxai.workers.dev";
-const ACCOUNT_TOKEN_KEY = "krox-token";
+const WORKER_URL = ["localhost", "127.0.0.1"].includes(location.hostname)
+  ? location.origin
+  : "https://kroxai-intern.kroxai.workers.dev";
 
 const chatMessages = document.getElementById("chat-messages");
 const userInput = document.getElementById("user-input");
 const sendButton = document.getElementById("send-button");
 const typingIndicator = document.getElementById("typing-indicator");
 const modelSelect = document.getElementById("model-select");
-const imageButton = document.getElementById("image-button");
-const imageInput = document.getElementById("image-input");
-const imagePreview = document.getElementById("image-preview");
-const imagePreviewThumbnail = document.getElementById("image-preview-thumbnail");
-const imageFileName = document.getElementById("image-file-name");
-const removeImageButton = document.getElementById("remove-image-button");
+const webSearchInput = document.getElementById("web-search");
 
-const DAILY_MESSAGE_LIMIT = 100;
+const DAILY_MESSAGE_LIMIT = 20;
 const MESSAGE_COUNT_COOKIE = "kroxai_message_count";
 const LIMIT_COOKIE = "kroxai_daily_limit";
-const MAX_IMAGE_FILE_SIZE = 7 * 1024 * 1024;
 const SUPPORTED_VERSIONS = new Set(["1.0", "1.1"]);
+const VERLAUF_LAENGE = 30;
 
-let chatHistory = [];
 let isProcessing = false;
-let isImageLoading = false;
-let selectedImageDataUrl = null;
-let pendingMessage = null;
-let pendingAlreadyInHistory = false;
 
 if (
   !chatMessages ||
@@ -37,12 +28,7 @@ if (
   !sendButton ||
   !typingIndicator ||
   !modelSelect ||
-  !imageButton ||
-  !imageInput ||
-  !imagePreview ||
-  !imagePreviewThumbnail ||
-  !imageFileName ||
-  !removeImageButton
+  !webSearchInput
 ) {
   console.error("Chat konnte nicht gestartet werden: Ein UI-Element fehlt.");
 } else {
@@ -54,8 +40,6 @@ if (
     this.style.height = "auto";
     this.style.height = `${this.scrollHeight}px`;
   });
-
-  userInput.addEventListener("paste", handleImagePaste);
 
   userInput.addEventListener("keydown", function (event) {
     if (event.key !== "Enter") return;
@@ -75,9 +59,14 @@ if (
   });
 
   sendButton.addEventListener("click", sendMessage);
-  imageButton.addEventListener("click", () => imageInput.click());
-  imageInput.addEventListener("change", handleImageSelection);
-  removeImageButton.addEventListener("click", clearSelectedImage);
+  krox_speicher.start(zeigeChat);
+}
+
+function zeigeChat(nachrichten) {
+  chatMessages.replaceChildren();
+  for (const n of nachrichten) {
+    addMessageToChat(n.role, n.zeigen ?? n.content, n.benutzt);
+  }
 }
 
 function getCookie(name) {
@@ -150,172 +139,45 @@ function getChatEndpoint() {
   return new URL(`/api/chat/${version}`, WORKER_URL);
 }
 
-function getAccountToken() {
-  try {
-    return localStorage.getItem(ACCOUNT_TOKEN_KEY);
-  } catch (error) {
-    console.error("Der Konto-Token konnte nicht gelesen werden:", error);
-    return null;
-  }
-}
-
-function handleImageSelection() {
-  const file = imageInput.files?.[0];
-  if (!file) return;
-
-  loadImageFile(file);
-}
-
-function handleImagePaste(event) {
-  const clipboardItems = Array.from(event.clipboardData?.items ?? []);
-  const imageItem = clipboardItems.find((item) =>
-    item.type.startsWith("image/")
-  );
-  const imageFile =
-    imageItem?.getAsFile() ??
-    Array.from(event.clipboardData?.files ?? []).find((file) =>
-      file.type.startsWith("image/")
-    );
-
-  if (!imageFile) return;
-
-  event.preventDefault();
-  const file = imageFile.name
-    ? imageFile
-    : new File(
-        [imageFile],
-        `eingefügtes-bild.${imageFile.type.split("/")[1] || "png"}`,
-        { type: imageFile.type }
-      );
-  loadImageFile(file);
-}
-
-function loadImageFile(file) {
-  if (!file.type.startsWith("image/")) {
-    addMessageToChat("assistant", "Bitte wähle eine Bilddatei aus.");
-    imageInput.value = "";
-    return;
-  }
-
-  if (file.size > MAX_IMAGE_FILE_SIZE) {
-    addMessageToChat(
-      "assistant",
-      "Das Bild ist zu groß. Die maximale Dateigröße beträgt 7 MiB."
-    );
-    imageInput.value = "";
-    return;
-  }
-
-  isImageLoading = true;
-  sendButton.disabled = true;
-  const reader = new FileReader();
-  reader.addEventListener("load", () => {
-    if (typeof reader.result !== "string") {
-      addMessageToChat("assistant", "Das Bild konnte nicht geladen werden.");
-      isImageLoading = false;
-      sendButton.disabled = isProcessing;
-      return;
-    }
-
-    selectedImageDataUrl = reader.result;
-    imagePreviewThumbnail.src = reader.result;
-    imageFileName.textContent = file.name;
-    imagePreview.hidden = false;
-    isImageLoading = false;
-    sendButton.disabled = isProcessing;
-  });
-  reader.addEventListener("error", () => {
-    addMessageToChat("assistant", "Das Bild konnte nicht geladen werden.");
-    isImageLoading = false;
-    sendButton.disabled = isProcessing;
-  });
-  reader.readAsDataURL(file);
-}
-
-function clearSelectedImage() {
-  selectedImageDataUrl = null;
-  imagePreviewThumbnail.removeAttribute("src");
-  imageFileName.textContent = "";
-  imagePreview.hidden = true;
-  imageInput.value = "";
-}
-
 async function sendMessage() {
   const message = userInput.value.trim();
 
-  if (
-    (message === "" && !selectedImageDataUrl) ||
-    isProcessing ||
-    isImageLoading
-  )
-    return;
+  const mitBild = krox_bild.hat();
+  const abschreiben = mitBild && krox_bild.nurText();
 
-  if (selectedImageDataUrl && message.length > 1000) {
+  if ((message === "" && !mitBild) || isProcessing) return;
+
+  if (
+    getCookie(LIMIT_COOKIE) === "1" ||
+    getDailyMessageCount() >= DAILY_MESSAGE_LIMIT
+  ) {
+    setCookieUntilMidnight(LIMIT_COOKIE, "1");
     addMessageToChat(
       "assistant",
-      "Die Frage zum Bild darf höchstens 1000 Zeichen lang sein."
+      "Das Tageslimit von 20 Nachrichten ist erreicht."
     );
     return;
   }
 
-  const accountToken = getAccountToken();
-  if (!accountToken) {
-    pendingMessage = message;
-    pendingAlreadyInHistory = false;
-    userInput.value = "";
-    userInput.style.height = "auto";
-    window.KroxAuth?.requireLogin();
+  if (!recordDailyMessage()) {
+    addMessageToChat(
+      "assistant",
+      "Das Tageslimit von 20 Nachrichten ist erreicht. Versuch es morgen wieder."
+    );
     return;
-  }
-
-  await sendPendingMessage(message, false);
-}
-
-async function sendPendingMessage(message, alreadyInHistory) {
-  const accountToken = getAccountToken();
-  const imageDataUrl = selectedImageDataUrl;
-
-  if (!alreadyInHistory) {
-    if (
-      getCookie(LIMIT_COOKIE) === "1" ||
-      getDailyMessageCount() >= DAILY_MESSAGE_LIMIT
-    ) {
-      setCookieUntilMidnight(LIMIT_COOKIE, "1");
-      addMessageToChat(
-        "assistant",
-        "Das Tageslimit von 100 Nachrichten ist erreicht."
-      );
-      return;
-    }
-
-    if (!recordDailyMessage()) {
-      addMessageToChat(
-        "assistant",
-        "Das Tageslimit von 100 Nachrichten ist erreicht. Versuch es morgen wieder."
-      );
-      return;
-    }
   }
 
   isProcessing = true;
   userInput.disabled = true;
   sendButton.disabled = true;
   modelSelect.disabled = true;
-  imageButton.disabled = true;
-  removeImageButton.disabled = true;
+  webSearchInput.disabled = true;
+  krox_speicher.sperre(true);
 
-  if (!alreadyInHistory) {
-    if (imageDataUrl) {
-      addImageMessage(imageDataUrl, message);
-    } else {
-      addMessageToChat("user", message);
-    }
-  }
+  addMessageToChat("user", mitBild ? `[bild] ${message}`.trim() : message);
 
-  if (!alreadyInHistory) {
-    userInput.value = "";
-    userInput.style.height = "auto";
-  }
+  userInput.value = "";
+  userInput.style.height = "auto";
 
   if (typeof startRequestTimer === "function") {
     startRequestTimer();
@@ -323,74 +185,52 @@ async function sendPendingMessage(message, alreadyInHistory) {
     typingIndicator.classList.add("visible");
   }
 
-  if (!alreadyInHistory && !imageDataUrl) {
-    chatHistory.push({ role: "user", content: message });
-  }
-
   try {
-    const assistantMessageEl = document.createElement("div");
-    assistantMessageEl.className = "message assistant-message";
+    let inhalt = message;
+    let gesehen = "";
+    if (mitBild) {
+      setzeStatus(abschreiben ? "liest den text" : "schaut sich das bild an");
+      gesehen = await krox_bild.lies(WORKER_URL, message);
+      inhalt = abschreiben
+        ? message || "lies den text aus dem bild"
+        : `${message || "was ist auf dem bild?"}\n\n[bild: ${gesehen}]`;
+    }
+    krox_speicher.fuege(
+      mitBild
+        ? { role: "user", content: inhalt, zeigen: `[bild] ${message}`.trim() }
+        : { role: "user", content: inhalt }
+    );
 
-    const assistantTextEl = document.createElement("p");
-    assistantMessageEl.appendChild(assistantTextEl);
-    chatMessages.appendChild(assistantMessageEl);
-
-    if (imageDataUrl) {
-      const response = await fetch(new URL("/api/image-to-text", WORKER_URL), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accountToken}`,
-        },
-        body: JSON.stringify({
-          image: imageDataUrl,
-          ...(message ? { question: message } : {}),
-        }),
-      });
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          pendingMessage = message;
-          pendingAlreadyInHistory = true;
-          assistantMessageEl.remove();
-          window.KroxAuth?.requireLogin();
-          return;
-        }
-        throw new Error(
-          `Serverfehler: ${response.status} ${response.statusText}`
-        );
-      }
-
-      const result = await response.json();
-      const imageResponseText = result.answer || result.caption;
-      if (typeof imageResponseText !== "string") {
-        throw new Error("Die Serverantwort enthält keine Bildanalyse.");
-      }
-
-      assistantTextEl.textContent = imageResponseText;
-      clearSelectedImage();
+    if (abschreiben) {
+      const block = `\`\`\`text\n${gesehen.replaceAll("```", "~~~")}\n\`\`\``;
+      addMessageToChat("assistant", block);
+      krox_speicher.fuege({ role: "assistant", content: block });
       return;
     }
+
+    const assistantMessageEl = addMessageToChat("assistant", "");
+    assistantMessageEl.hidden = true;
+    const assistantTextEl = assistantMessageEl.querySelector(".inhalt");
 
     const response = await fetch(getChatEndpoint(), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${accountToken}`,
       },
       body: JSON.stringify({
-        messages: chatHistory,
+        messages: krox_speicher
+          .nachrichten()
+          .slice(-VERLAUF_LAENGE)
+          .map(({ role, content }) => ({ role, content })),
+        memory: krox_werkzeuge.aktiv().includes("merken") ? krox_speicher.fakten() : [],
+        status: true,
+        think: document.getElementById("think-mode").value === "gruendlich",
+        web_search: webSearchInput.checked,
+        tools: krox_werkzeuge.aktiv(),
       }),
     });
 
     if (!response.ok) {
-      if (response.status === 401) {
-        pendingMessage = message;
-        pendingAlreadyInHistory = true;
-        assistantMessageEl.remove();
-        window.KroxAuth?.requireLogin();
-        return;
-      }
       throw new Error(
         `Serverfehler: ${response.status} ${response.statusText}`
       );
@@ -406,10 +246,18 @@ async function sendPendingMessage(message, alreadyInHistory) {
     let responseText = "";
     let buffer = "";
     let receivedDone = false;
+    let benutzt = [];
+    let geplant = false;
 
     function showAssistantText() {
-      assistantTextEl.textContent = responseText;
-      chatMessages.scrollTop = chatMessages.scrollHeight;
+      if (geplant) return;
+      geplant = true;
+      requestAnimationFrame(() => {
+        geplant = false;
+        assistantMessageEl.hidden = false;
+        krox_anzeige.zeichne(assistantTextEl, responseText);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      });
     }
 
     function processEvents(events) {
@@ -422,6 +270,16 @@ async function sendPendingMessage(message, alreadyInHistory) {
         try {
           const jsonData = JSON.parse(data);
           let content = "";
+
+          if (jsonData.status) setzeStatus(jsonData.status);
+          if (jsonData.benutzt) {
+            benutzt = jsonData.benutzt;
+            markiere(assistantMessageEl, benutzt);
+          }
+          if (jsonData.gedanken) zeigeGedanken(assistantMessageEl, jsonData.gedanken);
+          if (jsonData.merken) krox_speicher.merke(jsonData.merken);
+          if (jsonData.fehler) responseText = jsonData.fehler;
+          if (jsonData.fehler) showAssistantText();
 
           if (typeof jsonData.response === "string") {
             content = jsonData.response;
@@ -461,7 +319,7 @@ async function sendPendingMessage(message, alreadyInHistory) {
     }
 
     if (responseText) {
-      chatHistory.push({ role: "assistant", content: responseText });
+      krox_speicher.fuege({ role: "assistant", content: responseText, benutzt });
     }
   } catch (error) {
     console.error("Fehler beim Senden der Nachricht:", error);
@@ -470,6 +328,8 @@ async function sendPendingMessage(message, alreadyInHistory) {
       "Die Nachricht konnte nicht gesendet werden."
     );
   } finally {
+    setzeStatus("antwort wird generiert");
+    krox_speicher.sperre(false);
     if (typeof stopRequestTimer === "function") {
       stopRequestTimer();
     } else {
@@ -480,41 +340,53 @@ async function sendPendingMessage(message, alreadyInHistory) {
     userInput.disabled = false;
     sendButton.disabled = false;
     modelSelect.disabled = false;
-    imageButton.disabled = false;
-    removeImageButton.disabled = false;
+    webSearchInput.disabled = false;
     userInput.focus();
   }
 }
 
-function addMessageToChat(role, content) {
+function zeigeGedanken(messageEl, text) {
+  const klappe = document.createElement("details");
+  const titel = document.createElement("summary");
+  const inhalt = document.createElement("p");
+  klappe.className = "tool-note";
+  titel.textContent = "gedanken";
+  inhalt.textContent = text;
+  klappe.append(titel, inhalt);
+  messageEl.prepend(klappe);
+}
+
+function setzeStatus(text) {
+  typingIndicator.querySelector("span:nth-child(2)").textContent = text;
+}
+
+function markiere(messageEl, benutzt) {
+  if (!benutzt?.length) return;
+  const marke = document.createElement("small");
+  marke.className = "tool-note";
+  marke.textContent = `benutzt: ${[...new Set(benutzt)].join(", ")}`;
+  messageEl.prepend(marke);
+}
+
+function addMessageToChat(role, content, benutzt) {
   const messageEl = document.createElement("div");
   messageEl.className = `message ${role}-message`;
 
-  const paragraph = document.createElement("p");
-  paragraph.textContent = content;
-
-  messageEl.appendChild(paragraph);
-  chatMessages.appendChild(messageEl);
-  chatMessages.scrollTop = chatMessages.scrollHeight;
-}
-
-function addImageMessage(imageDataUrl, question) {
-  const messageEl = document.createElement("div");
-  messageEl.className = "message user-message";
-
-  const image = document.createElement("img");
-  image.className = "chat-image";
-  image.src = imageDataUrl;
-  image.alt = "gesendetes bild";
-
-  messageEl.appendChild(image);
-  if (question) {
+  const inhalt = document.createElement("div");
+  inhalt.className = "inhalt";
+  if (role === "assistant") {
+    krox_anzeige.zeichne(inhalt, content);
+  } else {
     const paragraph = document.createElement("p");
-    paragraph.textContent = question;
-    messageEl.appendChild(paragraph);
+    paragraph.textContent = content;
+    inhalt.appendChild(paragraph);
   }
+
+  messageEl.appendChild(inhalt);
+  markiere(messageEl, benutzt);
   chatMessages.appendChild(messageEl);
   chatMessages.scrollTop = chatMessages.scrollHeight;
+  return messageEl;
 }
 
 function consumeSseEvents(buffer) {
@@ -538,19 +410,3 @@ function consumeSseEvents(buffer) {
 
   return { events, buffer: normalized };
 }
-
-window.addEventListener("krox-auth-success", () => {
-  if (pendingMessage === null) return;
-
-  const message = pendingMessage;
-  const alreadyInHistory = pendingAlreadyInHistory;
-  pendingMessage = null;
-  pendingAlreadyInHistory = false;
-  sendPendingMessage(message, alreadyInHistory);
-});
-
-const accountScript = document.createElement("script");
-accountScript.src = new URL("auth.js", location.href).href;
-accountScript.onerror = () =>
-  console.error("Der Konto-Dialog konnte nicht geladen werden.");
-document.body.appendChild(accountScript);
